@@ -1,0 +1,382 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Copyright (c) 2020 Rockchip Electronics Co., Ltd.
+ *
+ */
+
+#include "rk3568-evb1-ddr4-v10.dtsi"
+#include "rk3568-linux.dtsi"
+#include <dt-bindings/display/rockchip_vop.h>
+
+/ {
+
+	aliases {
+		ethernet0 = &gmac1;
+		ethernet1 = &gmac0;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		optee@8400000 {
+			reg = <0x0 0x08400000 0x0 0x01000000>;
+			no-map;
+		};
+	};
+
+	vcc_power_hold: vcc-power-hold {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_power_hold";
+		regulator-always-on;
+		regulator-boot-on;
+		enable-active-high;
+		gpio = <&gpio3 RK_PC1 GPIO_ACTIVE_HIGH>;
+	};
+
+	gpu_opp_table_panfrost: gpu-opp-table-panfrost {
+		compatible = "operating-points-v2";
+
+		opp-200000000 {
+			opp-hz = /bits/ 64 <200000000>;
+			opp-microvolt = <850000>;
+		};
+		opp-300000000 {
+			opp-hz = /bits/ 64 <300000000>;
+			opp-microvolt = <850000>;
+		};
+		opp-400000000 {
+			opp-hz = /bits/ 64 <400000000>;
+			opp-microvolt = <850000>;
+		};
+		opp-600000000 {
+			opp-hz = /bits/ 64 <600000000>;
+			opp-microvolt = <900000>;
+		};
+		opp-700000000 {
+			opp-hz = /bits/ 64 <700000000>;
+			opp-microvolt = <950000>;
+		};
+		opp-800000000 {
+			opp-hz = /bits/ 64 <800000000>;
+			opp-microvolt = <1000000>;
+		};
+	};
+
+};
+
+&gpu {
+	compatible = "rockchip,rk3568-mali", "arm,mali-bifrost";
+	interrupt-names = "gpu", "mmu", "job";
+	clocks = <&scmi_clk 1>, <&cru CLK_GPU>;
+	clock-names = "core", "bus";
+	operating-points-v2 = <&gpu_opp_table_panfrost>;
+	mali-supply = <&vdd_gpu>;
+	status = "okay";
+};
+
+&pmu_io_domains {
+	status = "okay";
+	pmuio2-supply = <&vcc3v3_pmu>;
+	vccio1-supply = <&vccio_acodec>;
+	vccio3-supply = <&vccio_sd>;
+	vccio4-supply = <&vcc_1v8>;
+	vccio5-supply = <&vcc_3v3>;
+	vccio6-supply = <&vcc_1v8>;
+	vccio7-supply = <&vcc_3v3>;
+};
+
+/* CPU Regulator (Silergy SYR838 at 0x41 instead of EVB TCS4525 at 0x1c) */
+&i2c0 {
+	/delete-node/ tcs4525@1c;
+
+	vdd_cpu: syr838@41 {
+		compatible = "silergy,syr827";
+		reg = <0x41>;
+		vin-supply = <&vcc3v3_sys>;
+		regulator-compatible = "fan53555-reg";
+		regulator-name = "vdd_cpu";
+		regulator-min-microvolt = <712500>;
+		regulator-max-microvolt = <1390000>;
+		regulator-init-microvolt = <900000>;
+		regulator-ramp-delay = <2300>;
+		fcs,suspend-voltage-selector = <1>;
+		regulator-boot-on;
+		regulator-always-on;
+		regulator-state-mem {
+			regulator-off-in-suspend;
+		};
+	};
+};
+
+/* Disable unused EVB peripherals that cause bus/phy timeouts */
+&pcie3x2 {
+	status = "disabled";
+};
+
+&pcie30phy {
+	status = "disabled";
+};
+
+&sata2 {
+	status = "disabled";
+};
+
+&i2c4 {
+	status = "disabled";
+};
+
+&i2c5 {
+	status = "disabled";
+};
+
+&edp {
+	status = "disabled";
+};
+
+&route_edp {
+	status = "disabled";
+};
+
+&dsi0 {
+	status = "disabled";
+};
+
+&route_dsi0 {
+	status = "disabled";
+};
+
+/* Display VOP2 Plane Assignments (HDMI on vp0, DSI on vp1) */
+&vp0 {
+	rockchip,plane-mask = <0x15>;
+	rockchip,primary-plane = <ROCKCHIP_VOP2_ESMART0>;
+	cursor-win-id = <ROCKCHIP_VOP2_CLUSTER0>;
+};
+
+&vp1 {
+	rockchip,plane-mask = <0x2a>;
+	rockchip,primary-plane = <ROCKCHIP_VOP2_ESMART1>;
+	cursor-win-id = <ROCKCHIP_VOP2_CLUSTER1>;
+};
+
+/* GMAC1 (RGMII / Motorcomm YT8511) */
+&gmac1 {
+	phy-mode = "rgmii";
+	clock_in_out = "output";
+
+	snps,reset-gpio = <&gpio4 RK_PC0 GPIO_ACTIVE_LOW>;
+	snps,reset-active-low;
+	snps,reset-delays-us = <0 20000 100000>;
+
+	assigned-clocks = <&cru SCLK_GMAC1_RX_TX>, <&cru SCLK_GMAC1>;
+	assigned-clock-parents = <&cru SCLK_GMAC1_RGMII_SPEED>, <&cru CLK_MAC1_2TOP>;
+	assigned-clock-rates = <0>, <125000000>;
+
+	pinctrl-names = "default";
+	pinctrl-0 = <&gmac1m1_miim
+			&gmac1m1_tx_bus2
+			&gmac1m1_rx_bus2
+			&gmac1m1_rgmii_clk
+			&gmac1m1_rgmii_bus
+			&eth1m1_pins>;
+
+	tx_delay = <0x4e>;
+	rx_delay = <0x0b>;
+	phy-handle = <&rgmii_phy1>;
+	status = "okay";
+};
+
+&mdio1 {
+	/delete-node/ phy@0;
+
+	rgmii_phy1: phy@0 {
+		compatible = "ethernet-phy-ieee802.3-c22";
+		reg = <0x0>;
+	};
+};
+
+/* GMAC0 (SGMII / Motorcomm YT8521) */
+&gmac0 {
+	/delete-property/ clock_in_out;
+	/delete-property/ tx_delay;
+	/delete-property/ rx_delay;
+	/delete-property/ assigned-clock-rates;
+
+	phy-mode = "sgmii";
+	rockchip,pipegrf = <&pipegrf>;
+	rockchip,xpcs = <&xpcs>;
+	snps,reset-gpio = <&gpio3 RK_PD0 GPIO_ACTIVE_LOW>;
+	snps,reset-active-low;
+	snps,reset-delays-us = <0 20000 100000>;
+	assigned-clocks = <&cru SCLK_GMAC0_RX_TX>;
+	assigned-clock-parents = <&gmac0_xpcsclk>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&gmac0_miim>;
+	power-domains = <&power RK3568_PD_PIPE>;
+	phys = <&combphy2_psq PHY_TYPE_SGMII>;
+	phy-handle = <&sgmii_phy0>;
+	status = "okay";
+};
+
+&combphy2_psq {
+	rockchip,sgmii-mac-sel = <0>;
+	status = "okay";
+};
+
+&combphy1_usq {
+	status = "okay";
+};
+
+&xpcs {
+	status = "okay";
+};
+
+&mdio0 {
+	/delete-node/ phy@0;
+
+	sgmii_phy0: phy@0 {
+		compatible = "ethernet-phy-ieee802.3-c22";
+		reg = <0x0>;
+	};
+};
+
+/* USB Host & OTG Peripheral (ADB) */
+&vcc5v0_host {
+	gpio = <&gpio0 RK_PB7 GPIO_ACTIVE_HIGH>;
+	enable-active-high;
+	regulator-always-on;
+	regulator-boot-on;
+};
+
+&u2phy1_host {
+	/delete-property/ phy-supply;
+	status = "okay";
+};
+
+&u2phy1_otg {
+	/delete-property/ phy-supply;
+	status = "okay";
+};
+
+&u2phy0_otg {
+	/delete-property/ vbus-supply;
+	status = "okay";
+};
+
+&usbdrd_dwc3 {
+	dr_mode = "peripheral";
+	maximum-speed = "high-speed";
+	extcon = <&usb2phy0>;
+	phys = <&u2phy0_otg>;
+	phy-names = "usb2-phy";
+	status = "okay";
+};
+
+&combphy0_us {
+	status = "disabled";
+};
+
+/* SD Card (3.3V high-speed) */
+&sdmmc0 {
+	/delete-property/ cd-gpios;
+	non-removable;
+	/delete-property/ sd-uhs-sdr104;
+	max-frequency = <50000000>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+/* Wi-Fi & Bluetooth (AIC8800 on SDMMC1 + UART1) */
+&sdmmc2 {
+	status = "disabled";
+};
+
+&sdmmc1 {
+	max-frequency = <150000000>;
+	no-sd;
+	no-mmc;
+	bus-width = <4>;
+	disable-wp;
+	cap-sd-highspeed;
+	cap-sdio-irq;
+	keep-power-in-suspend;
+	mmc-pwrseq = <&sdio_pwrseq>;
+	non-removable;
+	pinctrl-names = "default";
+	pinctrl-0 = <&sdmmc1_bus4 &sdmmc1_cmd &sdmmc1_clk>;
+	status = "okay";
+};
+
+&sdio_pwrseq {
+	clocks = <&pmucru CLK_RTC_32K>;
+	clock-names = "ext_clock";
+	pinctrl-names = "default";
+	pinctrl-0 = <&wifi_enable_h &wifi_32k>;
+	post-power-on-delay-ms = <200>;
+	reset-gpios = <&gpio2 RK_PB1 GPIO_ACTIVE_LOW>;
+};
+
+&wireless_wlan {
+	/delete-property/ WIFI,poweren_gpio;
+	wifi_chip_type = "aic8800";
+	pinctrl-names = "default";
+	pinctrl-0 = <&wifi_host_wake_irq>;
+	WIFI,host_wake_irq = <&gpio2 RK_PB2 GPIO_ACTIVE_HIGH>;
+	status = "okay";
+};
+
+&uart8 {
+	status = "disabled";
+};
+
+&uart1 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart1m0_xfer &uart1m0_ctsn &uart1m0_rtsn>;
+	dma-names = "tx", "rx";
+};
+
+&wireless_bluetooth {
+	bt_port = "/dev/ttyS1";
+	clocks = <&pmucru CLK_RTC_32K>;
+	clock-names = "ext_clock";
+	uart_rts_gpios = <&gpio2 RK_PB5 GPIO_ACTIVE_LOW>;
+	pinctrl-names = "default", "rts_gpio";
+	pinctrl-0 = <&uart1m0_rtsn>;
+	pinctrl-1 = <&uart1_gpios>;
+	BT,reset_gpio = <&gpio2 RK_PB7 GPIO_ACTIVE_HIGH>;
+	BT,wake_gpio = <&gpio2 RK_PC1 GPIO_ACTIVE_HIGH>;
+	BT,wake_host_irq = <&gpio2 RK_PC0 GPIO_ACTIVE_HIGH>;
+	status = "okay";
+};
+
+&pinctrl {
+	usb {
+		vcc5v0_host_en: vcc5v0-host-en {
+			rockchip,pins = <0 RK_PB7 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
+	sdio-pwrseq {
+		wifi_enable_h: wifi-enable-h {
+			rockchip,pins = <2 RK_PB1 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		wifi_32k: wifi-32k {
+			rockchip,pins = <2 RK_PC6 1 &pcfg_pull_none>;
+		};
+	};
+
+	wireless-wlan {
+		wifi_host_wake_irq: wifi-host-wake-irq {
+			rockchip,pins = <2 RK_PB2 RK_FUNC_GPIO &pcfg_pull_down>;
+		};
+	};
+
+	wireless-bluetooth {
+		uart1_gpios: uart1-gpios {
+			rockchip,pins = <2 RK_PB5 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+};

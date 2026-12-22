@@ -1,0 +1,20 @@
+commit 40562c8d1e2797cad820da2b208c52200f60d41a
+Author: Blenta <shi_yaoqiang@yahoo.com>
+Date:   Wed Dec 9 10:19:14 2026 +0800
+
+    show correct RockUSB Loader mode
+
+diff --git a/drivers/usb/gadget/composite.c b/drivers/usb/gadget/composite.c
+index 04b85419931..dd38d7b7291 100644
+--- a/drivers/usb/gadget/composite.c
++++ b/drivers/usb/gadget/composite.c
+@@ -1053,6 +1053,9 @@ composite_setup(struct usb_gadget *gadget, const struct usb_ctrlrequest *ctrl)
+ 			} else {
+ 				cdev->desc.bcdUSB = cpu_to_le16(0x0200);
+ 			}
++			if (IS_ENABLED(CONFIG_USB_FUNCTION_ROCKUSB))
++				cdev->desc.bcdUSB = cpu_to_le16(0x0201);
++			
+ 			value = min(w_length, (u16) sizeof cdev->desc);
+ 			memcpy(req->buf, &cdev->desc, value);
+ 			break;
