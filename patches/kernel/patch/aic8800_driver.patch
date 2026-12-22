@@ -1,0 +1,26 @@
+commit 40429697fb43c0ec8a7edf0f2881415f91a05cd9
+Author: Blenta <shi_yaoqiang@yahoo.com>
+Date:   Wed Dec 16 10:54:14 2026 +0800
+
+    add aic8800 sdio wireless driver
+
+diff --git a/drivers/net/wireless/rockchip_wlan/Kconfig b/drivers/net/wireless/rockchip_wlan/Kconfig
+index d77741df5cc0..b8cb5a6e6983 100644
+--- a/drivers/net/wireless/rockchip_wlan/Kconfig
++++ b/drivers/net/wireless/rockchip_wlan/Kconfig
+@@ -36,4 +36,6 @@ if BCMDHD
+ source "drivers/net/wireless/rockchip_wlan/rkwifi/Kconfig"
+ endif
+ 
++source "drivers/net/wireless/rockchip_wlan/aic8800_sdio/Kconfig"
++
+ endif # WL_ROCKCHIP
+diff --git a/drivers/net/wireless/rockchip_wlan/Makefile b/drivers/net/wireless/rockchip_wlan/Makefile
+index 496f404c3bd8..735b975a9b4b 100644
+--- a/drivers/net/wireless/rockchip_wlan/Makefile
++++ b/drivers/net/wireless/rockchip_wlan/Makefile
+@@ -1,2 +1,3 @@
+ # SPDX-License-Identifier: GPL-2.0
+ obj-$(CONFIG_BCMDHD)	+= rkwifi/
++obj-$(CONFIG_AIC_WLAN_SDIO_SUPPORT) += aic8800_sdio/
+\ No newline at end of file
