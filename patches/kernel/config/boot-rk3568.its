@@ -1,0 +1,43 @@
+/dts-v1/;
+
+/ {
+	description = "RK3568 Linux 6.1 FIT Image";
+	#address-cells = <1>;
+
+	images {
+		kernel {
+			description = "ARM64 Linux 6.1 Kernel";
+			data = /incbin/("Image");
+			type = "kernel";
+			arch = "arm64";
+			os = "linux";
+			compression = "none";
+			load = <0x00280000>;
+			entry = <0x00280000>;
+			hash-1 {
+				algo = "sha256";
+			};
+		};
+
+		fdt {
+			description = "RK3568 Device Tree";
+			data = /incbin/("rk3568-liontron-evb1-ddr4-v10-linux.dtb");
+			type = "flat_dt";
+			arch = "arm64";
+			compression = "none";
+			load = <0x08300000>;
+			hash-1 {
+				algo = "sha256";
+			};
+		};
+	};
+
+	configurations {
+		default = "conf";
+		conf {
+			description = "RK3568 Linux 6.1 Boot Configuration";
+			kernel = "kernel";
+			fdt = "fdt";
+		};
+	};
+};
