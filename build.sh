@@ -155,10 +155,10 @@ build_uboot() {
         # 1. Reset tree and apply U-Boot patches
         apply_patches "${uboot_dir}" "${WORK_DIR}/patches/u-boot/patches"
 
-        # 2. Copy custom defconfig and dtsi
-        cp -vf "${WORK_DIR}/patches/u-boot/config/${UBOOT_DEFCONFIG}" "${uboot_dir}/configs/"
-        cp -vf "${WORK_DIR}/patches/u-boot/dts/${UBOOT_DTSI}" "${uboot_dir}/arch/arm/dts/"
     fi
+    # 2. Copy custom defconfig and dtsi
+    cp -vf "${WORK_DIR}/patches/u-boot/config/${UBOOT_DEFCONFIG}" "${uboot_dir}/configs/"
+    cp -vf "${WORK_DIR}/patches/u-boot/dts/${UBOOT_DTSI}" "${uboot_dir}/arch/arm/dts/"
 
     # Dynamically pick the latest rk3568 DDR & BL31 && BL32 binaries from rkbin
     local ddr_bin bl31_elf bl32_bin
