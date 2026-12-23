@@ -34,8 +34,8 @@
 				booti ${kernel_addr_r} - ${fdt_addr_r}"; */
 
 		
-		/* for kernel 6.x */
-		bootcmd = "fdt addr ${fdtcontroladdr}; fdt get value spl_dev /chosen u-boot,spl-boot-device; \
+		/* for kernel 6.x (Rockchip FIT boot.img) */
+		/* bootcmd = "fdt addr ${fdtcontroladdr}; fdt get value spl_dev /chosen u-boot,spl-boot-device; \
 				if test \"${spl_dev}\" = \"/mmc@fe2b0000\"; then setenv boot_mmc 1; setenv media sd; \
 				else setenv boot_mmc 0; setenv media emmc; fi; \
 				echo Booting from mmc ${boot_mmc} (${media}); \
@@ -46,6 +46,21 @@
 				if test \"${boot_mmc}\" = \"1\"; then fdt set /aliases mmc0 /mmc@fe2b0000; fdt set /aliases mmc1 /mmc@fe310000; fi; \
 				fdt set /fiq-debugger status okay; fdt set /serial@fe660000 status disabled; \
 				setenv bootargs \"storagemedia=${media} androidboot.storagemedia=${media} androidboot.mode=normal rw rootwait earlycon=uart8250,mmio32,0xfe660000 console=ttyFIQ0 console=tty1 root=PARTUUID=614e0000-0000\"; \
+				booti ${kernel_addr_r} - ${fdt_addr_r}"; */
+
+		/* for kernel 6.x (ext4 /boot partition) */
+		bootcmd = "fdt addr ${fdtcontroladdr}; fdt get value spl_dev /chosen u-boot,spl-boot-device; \
+				if test \"${spl_dev}\" = \"/mmc@fe2b0000\"; then setenv boot_mmc 1; setenv media sd; \
+				else setenv boot_mmc 0; setenv media emmc; fi; \
+				echo Booting from mmc ${boot_mmc} (${media}); \
+				setenv kernel_addr_r 0x04000000; \
+				setenv fdt_addr_r 0x0a100000; \
+				ext4load mmc ${boot_mmc}:1 ${kernel_addr_r} /Image; \
+				ext4load mmc ${boot_mmc}:1 ${fdt_addr_r} /rk3568-liontron-evb1-ddr4-v10-linux.dtb; \
+				fdt addr ${fdt_addr_r}; fdt resize 0x1000; \
+				if test \"${boot_mmc}\" = \"1\"; then fdt set /aliases mmc0 /mmc@fe2b0000; fdt set /aliases mmc1 /mmc@fe310000; fi; \
+				fdt set /fiq-debugger status okay; fdt set /serial@fe660000 status disabled; \
+				setenv bootargs \"storagemedia=${media} androidboot.storagemedia=${media} androidboot.mode=normal rw rootwait earlycon=uart8250,mmio32,0xfe660000 console=ttyFIQ0 console=tty1 root=/dev/mmcblk0p2\"; \
 				booti ${kernel_addr_r} - ${fdt_addr_r}";
 	};
 };
