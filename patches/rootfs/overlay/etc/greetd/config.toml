@@ -1,0 +1,7 @@
+[terminal]
+vt = 7
+switch = true
+
+[default_session]
+command = "env WESTON_DISABLE_ATOMIC=1 HOME=/var/lib/greetd weston --backend=drm-backend.so"
+user = "_greetd"

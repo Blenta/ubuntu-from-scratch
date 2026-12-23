@@ -1,0 +1,1 @@
+env WESTON_DISABLE_ATOMIC=1 weston --backend=drm-backend.so

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -e
+
+if [ "$(id -u)" -eq 0 ]; then
+  exec su - ubuntu -c "XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 mpp_log_level=1 /usr/local/bin/camrec $*"
+fi
+
+CODEC="h264_rkmpp"
+BITRATE="6M"
+TAG="h264"
+
+if [[ "$1" == "--hevc" || "$1" == "-h" || "$1" == "hevc" ]]; then
+  CODEC="hevc_rkmpp"
+  BITRATE="4M"
+  TAG="hevc"
+fi
+
+trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+
+CAM=$(ls /dev/v4l/by-id/*-video-index0 | head -n 1)
+fuser -k "$CAM" 2>/dev/null || true
+sleep 0.2
+
+OUT="/home/ubuntu/cam_${TAG}_$(date +%Y%m%d_%H%M%S).mp4"
+
+echo "Recording [$CODEC @ $BITRATE] video ($CAM) + audio to $OUT"
+
+ffmpeg -hide_banner -loglevel error \
+  -f v4l2 -input_format mjpeg -video_size 1920x1080 -framerate 30 -i "$CAM" \
+  -f alsa -ac 1 -ar 48000 -i plughw:CARD=Camera,DEV=0 \
+  -map 0:v -map 1:a -c:v copy -c:a pcm_s16le -f matroska - | \
+tee -p >(
+  ffmpeg -hide_banner -loglevel error \
+    -f matroska -c:v mjpeg_rkmpp -i - \
+    -map 0:v -map 0:a -c:v "$CODEC" -b:v "$BITRATE" -g 30 -c:a aac -b:a 128k \
+    -movflags +frag_keyframe+empty_moov "$OUT"
+) | \
+/usr/local/bin/mpv --no-audio --profile=low-latency --untimed -

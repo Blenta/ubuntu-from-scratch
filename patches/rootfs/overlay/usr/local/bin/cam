@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+if [ "$(id -u)" -eq 0 ]; then
+  exec su - ubuntu -c "XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 mpp_log_level=1 /usr/local/bin/cam"
+fi
+
+CAM=$(ls /dev/v4l/by-id/*-video-index0 | head -n 1)
+fuser -k "$CAM" 2>/dev/null || true
+sleep 0.2
+
+exec /usr/local/bin/mpv --profile=low-latency --untimed \
+  --demuxer-lavf-o=input_format=mjpeg,video_size=1920x1080,framerate=30 \
+  "av://v4l2:${CAM}"

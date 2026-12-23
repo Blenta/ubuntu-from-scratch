@@ -1,0 +1,15 @@
+[Unit]
+Description=Android Debug Bridge Daemon (USB FunctionFS)
+After=local-fs.target sys-kernel-config.mount
+Requires=sys-kernel-config.mount
+
+[Service]
+Type=simple
+ExecStart=/etc/init.d/adbd.sh
+ExecStop=/etc/init.d/adbd.sh stop
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+

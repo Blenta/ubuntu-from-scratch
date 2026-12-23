@@ -1,0 +1,6 @@
+KERNEL=="mali0", MODE="0666"
+KERNEL=="mpp_service", MODE="0666"
+KERNEL=="rga", MODE="0666"
+SUBSYSTEM=="dma_heap", MODE="0666"
+SUBSYSTEM=="drm", KERNEL=="card*", MODE="0666"
+SUBSYSTEM=="drm", KERNEL=="renderD*", MODE="0666"
