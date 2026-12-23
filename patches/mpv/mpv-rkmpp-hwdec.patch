@@ -1,0 +1,17 @@
+diff --git a/video/decode/vd_lavc.c b/video/decode/vd_lavc.c
+index a1834e2..bc15dc5 100644
+--- a/video/decode/vd_lavc.c
++++ b/video/decode/vd_lavc.c
+@@ -494,6 +494,12 @@ static AVBufferRef *hwdec_create_dev(struct mp_filter *vd,
+ 
+         if (hw_ctx && hw_ctx->av_device_ref)
+             return av_buffer_ref(hw_ctx->av_device_ref);
++
++        if (hwdec->lavc_device == AV_HWDEVICE_TYPE_RKMPP) {
++            AVBufferRef *ref = NULL;
++            av_hwdevice_ctx_create(&ref, hwdec->lavc_device, NULL, NULL, 0);
++            return ref;
++        }
+     }
+ 
+     return NULL;
