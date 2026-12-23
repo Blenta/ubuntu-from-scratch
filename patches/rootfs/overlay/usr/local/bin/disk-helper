@@ -212,6 +212,16 @@ resize_ext2()
 {
 	check_tool resize2fs BR2_PACKAGE_E2FSPROGS_RESIZE2FS || return 1
 
+	DISK_DEV="/dev/$(lsblk -no PKNAME "$DEV" 2>/dev/null)"
+	if [ -b "$DISK_DEV" ] && [ -n "$PART_NO" ]; then
+		if type growpart >/dev/null 2>&1; then
+			growpart "$DISK_DEV" "$PART_NO" || true
+		elif type sfdisk >/dev/null 2>&1; then
+			echo ", +" | sfdisk -N "$PART_NO" --no-reread --force "$DISK_DEV" >/dev/null 2>&1 || true
+			partx -u "$DISK_DEV" >/dev/null 2>&1 || true
+		fi
+	fi
+
 	resize2fs $DEV
 }
 
