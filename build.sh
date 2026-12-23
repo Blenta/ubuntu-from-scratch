@@ -9,12 +9,26 @@
 UPDATE_SOURCES="no"
 # ---------------------------------------------------------------
 
+UBUNTU_VERSION=26.04.1
+UBUNTU_BASE_URL="http://cdimage.ubuntu.com/ubuntu-base/releases/${UBUNTU_VERSION}/release/"
+UBUNTU_TARBALL="ubuntu-base-${UBUNTU_VERSION}-base-arm64.tar.gz"
+UBUNTU_BASE_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-base.tar.xz"
+UBUNTU_MINI_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-mini.tar.xz"
+UBUNTU_WESTON_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-weston.tar.xz"
+UBUNTU_MPP_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-mpp.tar.xz"
+
 WORK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="${WORK_DIR}/sources"
 OUT_DIR="${WORK_DIR}/output"
 EXT_DIR="${WORK_DIR}/external"
-ROOTFS_DIR="${WORK_DIR}/ubuntu-26.04-rootfs"
 MNT_DIR="${WORK_DIR}/mnt"
+
+ROOTFS_DIR="${WORK_DIR}/ubuntu-${UBUNTU_VERSION}-rootfs"
+ROOTFS_IMG_FILE="${OUT_DIR}/rootfs/ubuntu-${UBUNTU_VERSION}-rootfs.img"
+
+IMG_SIZE="6G"
+IMG_FILE="${OUT_DIR}/images/ubuntu-${UBUNTU_VERSION}.img"
+
 
 # Custom file names from patches/
 UBOOT_DEFCONFIG="liontron-rk3568_defconfig"
@@ -35,18 +49,6 @@ LIBPLACEBO_REPO="https://code.videolan.org/videolan/libplacebo"
 FFMPEG_ROCKCHIP_REPO="https://github.com/nyanmisaka/ffmpeg-rockchip"
 MPV_REPO="https://github.com/mpv-player/mpv"
 LIBRGA_TARBALL="librga/librga_1.10.6_[3].tar.gz"
-
-UBUNTU_VERSION=26.04.1
-UBUNTU_BASE_URL="http://cdimage.ubuntu.com/ubuntu-base/releases/${UBUNTU_VERSION}/release/"
-UBUNTU_TARBALL="ubuntu-base-${UBUNTU_VERSION}-base-arm64.tar.gz"
-UBUNTU_BASE_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-base.tar.xz"
-UBUNTU_MINI_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-mini.tar.xz"
-UBUNTU_WESTON_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-weston.tar.xz"
-UBUNTU_MPP_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-mpp.tar.xz"
-
-IMG_SIZE="8G"
-IMG_FILE="${OUT_DIR}/images/ubuntu-${UBUNTU_VERSION}-rk3568.img"
-ROOTFS_IMG_FILE="${OUT_DIR}/images/ubuntu-${UBUNTU_VERSION}-rk3568-rootfs.img"
 
 export ARCH=arm64
 export CROSS_COMPILE=aarch64-none-linux-gnu-
@@ -390,6 +392,7 @@ fetch_sources_for_build_mpp() {
     log "Fetching mpv media player"
     if [[ ! -d "${mpp_sources_dir}/mpv/.git" ]]; then
         git clone --depth 1 "${MPV_REPO}" "${mpp_sources_dir}/mpv"
+        apply_patches "${mpp_sources_dir}/mpv" "${WORK_DIR}/patches/mpv"
     fi
 }
 
@@ -485,6 +488,26 @@ CHROOT_EOF
     sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_MPP_TARBALL}" -C "${ROOTFS_DIR}" .
 }
 
+create_rootfs_image() {
+    local image_output_dir="${OUT_DIR}/rootfs"
+    mkdir -p "${image_output_dir}"
+
+    if mount | grep -q "${ROOTFS_DIR}/"; then
+        echo "Error: Virtual filesystems are still mounted under ${ROOTFS_DIR}" >&2
+        exit 1
+    fi
+
+    # Apparent size + max alignment (file_count * 4 KiB) + max journal size
+    IMAGE_SIZE_MB=$(( $(sudo du --apparent-size -sm "${ROOTFS_DIR}" | cut -f1) + $(sudo find "${ROOTFS_DIR}" | wc -l) * 4 / 1024 + 64 ))
+
+    rm -f "${ROOTFS_IMG_FILE}"
+    sudo mkfs.ext4 -F -L rootfs -d "${ROOTFS_DIR}" "${ROOTFS_IMG_FILE}" "${IMAGE_SIZE_MB}M"
+    sudo chown "${USER}:${USER}" "${ROOTFS_IMG_FILE}"
+
+    e2fsck -n "${ROOTFS_IMG_FILE}"
+}
+
+
 build_rootfs_image() {
     log "Building Ubuntu 26.04 Rootfs Image"
     
@@ -529,34 +552,54 @@ CHROOT_EOF
 
     umount_rootfs "${ROOTFS_DIR}"
 
-    #---------------------------------create image file---------------------------------
-    local image_output_dir="${OUT_DIR}/rootfs"
-    mkdir -p "${image_output_dir}"
-
-    ROOTFSIMAGE="${image_output_dir}/ubuntu-26.04-rootfs.img"
-
-    if mount | grep -q "${ROOTFS_DIR}/"; then
-        echo "Error: Virtual filesystems are still mounted under ${ROOTFS_DIR}" >&2
-        exit 1
-    fi
-
-    # Apparent size + max alignment (file_count * 4 KiB) + max journal size
-    IMAGE_SIZE_MB=$(( $(sudo du --apparent-size -sm "${ROOTFS_DIR}" | cut -f1) + $(sudo find "${ROOTFS_DIR}" | wc -l) * 4 / 1024 + 64 ))
-
-    rm -f "${ROOTFSIMAGE}"
-    sudo mkfs.ext4 -F -L rootfs -d "${ROOTFS_DIR}" "${ROOTFSIMAGE}" "${IMAGE_SIZE_MB}M"
-    sudo chown "${USER}:${USER}" "${ROOTFSIMAGE}"
-
-    e2fsck -n "${ROOTFSIMAGE}"
+    create_rootfs_image
 
 }
 
+pack_image() {
+    log "Creating bootable image: ${IMG_FILE}"
+
+    mkdir -p "${OUT_DIR}/images" "${MNT_DIR}"
+
+    rm -f "${IMG_FILE}"
+    truncate -s "${IMG_SIZE}" "${IMG_FILE}"
+    sudo parted -s "${IMG_FILE}" mklabel gpt
+    sudo parted -s "${IMG_FILE}" mkpart primary ext4 16MiB 528MiB
+    sudo parted -s "${IMG_FILE}" set 1 boot on
+    sudo parted -s "${IMG_FILE}" mkpart primary ext4 528MiB 100%
+    sudo dd if="${OUT_DIR}/u-boot/u-boot-rockchip.bin" of="${IMG_FILE}" seek=64 conv=notrunc,fsync
+    LOOP_DEV=$(sudo losetup --find --show --partscan "${IMG_FILE}")
+    sudo partprobe "${LOOP_DEV}" || true
+    sleep 1
+    sudo mkfs.ext4 -F -L boot "${LOOP_DEV}p1"
+    sudo mkfs.ext4 -F -L rootfs "${LOOP_DEV}p2"
+    sudo mount "${LOOP_DEV}p1" "${MNT_DIR}"
+    sudo mkdir -p "${MNT_DIR}/extlinux"
+    sudo cp -f "${OUT_DIR}/kernel/Image" "${MNT_DIR}/"
+    sudo cp -f "${OUT_DIR}/kernel/${KERNEL_DTB}" "${MNT_DIR}/"
+    cat <<EXTLINUX | sudo tee "${MNT_DIR}/extlinux/extlinux.conf" >/dev/null
+    default ubuntu
+    timeout 20
+    label ubuntu
+    kernel /Image
+    fdt /${KERNEL_DTB}
+    append earlycon=uart8250,mmio32,0xfe660000 console=ttyS2,1500000 root=LABEL=rootfs rw rootwait
+EXTLINUX
+    sudo umount "${MNT_DIR}"
+    sudo mount "${LOOP_DEV}p2" "${MNT_DIR}"
+    sudo cp -a "${ROOTFS_DIR}/." "${MNT_DIR}/"
+    sync
+    sudo umount "${MNT_DIR}"
+    sudo rm -rf "${MNT_DIR}"
+    sudo losetup -d "${LOOP_DEV}"
+    LOOP_DEV=""
+}
 
 cmd="${1:-all}"
 case "${cmd}" in
 all)
-echo "Usage: $0 [all|uboot|kernel|base_rootfs|rootfs|image|chroot|umount]" >&2
-exit 1
+    echo "Usage: $0 [uboot|kernel|image|sources|mpp_sources|mpp_rootfs|rootfs_image|chroot|umount]" >&2
+    exit 1
 ;;
 sources)
     fetch_sources
@@ -565,13 +608,23 @@ mpp_sources)
     fetch_sources_for_build_mpp
 ;;
 uboot)
+    fetch_sources
     build_uboot
 ;;
 kernel)
+    fetch_sources
     build_kernel
+;;
+image)
+    pack_image
+    echo "Output image : ${IMG_FILE}"
+    echo "Flash command: sudo dd if=${IMG_FILE} of=/dev/sdX bs=4M conv=fsync status=progress"
 ;;
 rootfs_image)
     build_rootfs_image
+;;
+rootfs_image_file)
+    create_rootfs_image
 ;;
 mpp_rootfs)
     build_mpp_rootfs
@@ -593,7 +646,7 @@ umount)
     umount_rootfs "${ROOTFS_DIR}"
 ;;
 *)
-echo "Usage: $0 [sources|mpp_sources|uboot|kernel|mpp_rootfs|rootfs_image|chroot|umount]" >&2
+echo "Usage: $0 [uboot|kernel|image|sources|mpp_sources|mpp_rootfs|rootfs_image|chroot|umount]" >&2
 exit 1
 ;;
 esac
