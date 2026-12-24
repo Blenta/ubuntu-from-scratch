@@ -521,7 +521,7 @@ build_rootfs_image() {
     sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_MPP_TARBALL}" -C "${ROOTFS_DIR}"
 
     #-------------------------install modules & overlay--------------------------
-    sudo cp -vr ${OUT_DIR}/kernel/modules/lib/modules/* ${ROOTFS_DIR}/lib/modules
+    sudo cp -vr ${OUT_DIR}/kernel/modules/lib/modules/. ${ROOTFS_DIR}/lib/modules
     sudo cp -vr ${WORK_DIR}/patches/rootfs/overlay/* ${ROOTFS_DIR}
 
     mount_rootfs "${ROOTFS_DIR}"
