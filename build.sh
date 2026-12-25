@@ -236,9 +236,7 @@ mount_rootfs() {
     sudo mount --bind /dev/pts "${rfs}/dev/pts"
     sudo mount -t tmpfs tmpfs "${rfs}/run"
 
-    if [[ -e "${rfs}/etc/resolv.conf" || -L "${rfs}/etc/resolv.conf" ]]; then
-        sudo mv -f "${rfs}/etc/resolv.conf" "${rfs}/etc/resolv.conf.bak"
-    fi
+    sudo rm -f "${rfs}/etc/resolv.conf"
     sudo cp -L /etc/resolv.conf "${rfs}/etc/resolv.conf"
 }
 
@@ -279,10 +277,6 @@ umount_rootfs() {
             sudo umount -lf "${rfs}/${d}"
         fi
     done
-
-    if [[ -e "${rfs}/etc/resolv.conf.bak" || -L "${rfs}/etc/resolv.conf.bak" ]]; then
-        sudo mv -f "${rfs}/etc/resolv.conf.bak" "${rfs}/etc/resolv.conf"
-    fi
 }
 
 build_base_rootfs() {
@@ -337,7 +331,7 @@ build_mini_rootfs() {
     run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
         apt update && apt upgrade -y
 
-        apt install -y systemd sudo openssh-server file parted psmisc fdisk git unzip xz-utils usbutils apt-utils curl gpg locales vim bash-completion rfkill wireless-regdb iw net-tools iputils-ping network-manager bluez
+        apt install -y systemd sudo openssh-server file parted psmisc fdisk htop git unzip xz-utils usbutils apt-utils curl gpg locales vim bash-completion rfkill wireless-regdb iw net-tools iputils-ping network-manager bluez
 
         apt clean
         rm -rf /var/lib/apt/lists/*
