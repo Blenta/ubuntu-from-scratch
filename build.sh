@@ -594,6 +594,7 @@ build_rknpu_rootfs() {
     sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/librknn_api/aarch64/*.so ${ROOTFS_DIR}/usr/lib/
     sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/librknn_api/include/* ${ROOTFS_DIR}/usr/include/
     sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/rknn_server/aarch64/usr/bin/* ${ROOTFS_DIR}/usr/bin/
+    sudo cp -r ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/examples ${ROOTFS_DIR}/root/
     sudo cp -r ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknn-toolkit-lite2/* ${ROOTFS_DIR}/root/
 
     mount_rootfs "${ROOTFS_DIR}"
@@ -747,6 +748,7 @@ kernel)
     build_kernel
 ;;
 image)
+    build_rootfs_image
     pack_image
     echo "Output image : ${IMG_FILE}"
     echo "Flash command: sudo dd if=${IMG_FILE} of=/dev/sdX bs=4M conv=fsync status=progress"
