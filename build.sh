@@ -17,6 +17,7 @@ UBUNTU_MINI_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-mini.tar.xz"
 UBUNTU_WESTON_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-weston.tar.xz"
 UBUNTU_MPP_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-mpp.tar.xz"
 UBUNTU_PYENV_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-pyenv.tar.xz"
+UBUNTU_RKNPU_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-rknpu.tar.xz"
 
 WORK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="${WORK_DIR}/sources"
@@ -45,6 +46,8 @@ UBOOT_REF="v2027.01" # Fallback handled below if RC/master is needed
 KERNEL_REPO="https://github.com/rockchip-linux/kernel"
 KERNEL_BRANCH="develop-6.1"
 
+RKNN_REPO="https://github.com/airockchip/rknn-toolkit2"
+RKNN_BRANCH="v2.5.0"
 PYENV_REPO="https://github.com/pyenv/pyenv"
 
 ROCKCHIP_MPP_REPO="https://github.com/rockchip-linux/mpp"
@@ -103,6 +106,11 @@ fetch_sources() {
     log "Fetching pyenv"
     if [[ ! -d "${SRC_DIR}/pyenv/.git" ]]; then
         git clone --depth 1 "${PYENV_REPO}" "${SRC_DIR}/pyenv"
+    fi
+
+    log "Fetching RKNN-Toolkit2 / RKNPU2 (${RKNN_BRANCH})"
+    if [[ ! -d "${SRC_DIR}/rknn-toolkit2/.git" ]]; then
+        git clone --depth 1 -b "${RKNN_BRANCH}" "${RKNN_REPO}" "${SRC_DIR}/rknn-toolkit2"
     fi
 
     log "Fetching Ubuntu arm64 Base rootfs (${UBUNTU_VERSION})"
@@ -244,6 +252,8 @@ run_chroot() {
     local rfs="${1:-${ROOTFS_DIR}}"
     shift
 
+    local chroot_path="/opt/pyenv/shims:/opt/pyenv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
     if (( $# > 0 )); then
         sudo chroot "${rfs}" /usr/bin/env -i \
             http_proxy="${http_proxy}" \
@@ -252,7 +262,8 @@ run_chroot() {
             HTTPS_PROXY="${https_proxy}" \
             HOME=/root \
             TERM="${TERM:-xterm-256color}" \
-            PATH=/usr/sbin:/usr/bin:/sbin:/bin \
+            PATH="${chroot_path}" \
+            PYENV_ROOT="/opt/pyenv" \
             DEBIAN_FRONTEND=noninteractive \
             /bin/bash "$@"
     else
@@ -263,7 +274,8 @@ run_chroot() {
             HTTPS_PROXY="${https_proxy}" \
             HOME=/root \
             TERM="${TERM:-xterm-256color}" \
-            PATH=/usr/sbin:/usr/bin:/sbin:/bin \
+            PATH="${chroot_path}" \
+            PYENV_ROOT="/opt/pyenv" \
             DEBIAN_FRONTEND=noninteractive \
             /bin/bash --login
     fi
@@ -538,7 +550,7 @@ build_pyenv_rootfs() {
 export PYENV_ROOT="/opt/pyenv"
 if [ -d "${PYENV_ROOT}/bin" ]; then
     export PATH="${PYENV_ROOT}/bin:${PATH}"
-    eval "$(pyenv init -)"
+    eval "$(pyenv init - --no-rehash)"
 fi
 PROFILE_EOF
         chmod 0644 /etc/profile.d/pyenv.sh
@@ -550,7 +562,7 @@ PROFILE_EOF
 export PYENV_ROOT="/opt/pyenv"
 if [ -d "${PYENV_ROOT}/bin" ]; then
     export PATH="${PYENV_ROOT}/bin:${PATH}"
-    eval "$(pyenv init -)"
+    eval "$(pyenv init - --no-rehash)"
 fi
 BASHRC_EOF
         fi
@@ -566,6 +578,45 @@ CHROOT_EOF
 
     log "Creating Ubuntu 26.04 pyenv rootfs tarball ..."
     sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}" .
+}
+
+build_rknpu_rootfs() {
+    log "Building Ubuntu 26.04 RKNPU Rootfs"
+    sudo rm -rf "${ROOTFS_DIR}"
+    mkdir -p "${ROOTFS_DIR}"
+    local rootfs_output_dir="${SRC_DIR}/rootfs"
+
+    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_PYENV_TARBALL}" ]]; then
+        build_pyenv_rootfs
+    fi
+    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}"
+
+    sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/librknn_api/aarch64/*.so ${ROOTFS_DIR}/usr/lib/
+    sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/librknn_api/include/* ${ROOTFS_DIR}/usr/include/
+    sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/rknn_server/aarch64/usr/bin/* ${ROOTFS_DIR}/usr/bin/
+    sudo cp -r ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknn-toolkit-lite2/* ${ROOTFS_DIR}/root/
+
+    mount_rootfs "${ROOTFS_DIR}"
+
+    run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
+        apt-get update && apt-get upgrade -y
+
+        pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+        pip install --upgrade pip
+        pip install numpy opencv-python-headless
+        pip install /root/packages/*.whl
+
+        apt-get clean
+        rm -rf /var/lib/apt/lists/*
+        rm -rf /root/*.whl
+        rm -rf /var/cache/
+        mkdir -p /var/cache/apt/archives/partial
+CHROOT_EOF
+
+    umount_rootfs "${ROOTFS_DIR}"
+
+    log "Creating Ubuntu 26.04 RKNPU rootfs tarball ..."
+    sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_RKNPU_TARBALL}" -C "${ROOTFS_DIR}" .
 }
 
 create_rootfs_image() {
@@ -592,13 +643,13 @@ build_rootfs_image() {
     log "Building Ubuntu 26.04 Rootfs Image"
     
     local rootfs_output_dir="${SRC_DIR}/rootfs"
-    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_PYENV_TARBALL}" ]]; then
-        build_pyenv_rootfs
+    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_RKNPU_TARBALL}" ]]; then
+        build_rknpu_rootfs
     fi
 
     sudo rm -rf "${ROOTFS_DIR}"
     mkdir -p "${ROOTFS_DIR}"
-    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}"
+    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_RKNPU_TARBALL}" -C "${ROOTFS_DIR}"
 
     #-------------------------install modules & overlay--------------------------
     sudo cp -vr ${OUT_DIR}/kernel/modules/lib/modules/. ${ROOTFS_DIR}/lib/modules
@@ -705,6 +756,9 @@ rootfs_image)
 ;;
 rootfs_image_file)
     create_rootfs_image
+;;
+rknpu_rootfs)
+    build_rknpu_rootfs
 ;;
 pyenv_rootfs)
     build_pyenv_rootfs
