@@ -108,10 +108,10 @@ fetch_sources() {
         git clone --depth 1 "${PYENV_REPO}" "${SRC_DIR}/pyenv"
     fi
 
-    log "Fetching RKNN-Toolkit2 / RKNPU2 (${RKNN_BRANCH})"
-    if [[ ! -d "${SRC_DIR}/rknn-toolkit2/.git" ]]; then
-        git clone --depth 1 -b "${RKNN_BRANCH}" "${RKNN_REPO}" "${SRC_DIR}/rknn-toolkit2"
-    fi
+    # log "Fetching RKNN-Toolkit2 / RKNPU2 (${RKNN_BRANCH})"
+    # if [[ ! -d "${SRC_DIR}/rknn-toolkit2/.git" ]]; then
+    #     git clone --depth 1 -b "${RKNN_BRANCH}" "${RKNN_REPO}" "${SRC_DIR}/rknn-toolkit2"
+    # fi
 
     log "Fetching Ubuntu arm64 Base rootfs (${UBUNTU_VERSION})"
     local rootfs_dir="${SRC_DIR}/rootfs"
