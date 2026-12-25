@@ -16,6 +16,7 @@ UBUNTU_BASE_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-base.tar.xz"
 UBUNTU_MINI_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-mini.tar.xz"
 UBUNTU_WESTON_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-weston.tar.xz"
 UBUNTU_MPP_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-mpp.tar.xz"
+UBUNTU_PYENV_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-pyenv.tar.xz"
 
 WORK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="${WORK_DIR}/sources"
@@ -43,6 +44,8 @@ UBOOT_REPO="https://github.com/u-boot/u-boot"
 UBOOT_REF="v2027.01" # Fallback handled below if RC/master is needed
 KERNEL_REPO="https://github.com/rockchip-linux/kernel"
 KERNEL_BRANCH="develop-6.1"
+
+PYENV_REPO="https://github.com/pyenv/pyenv"
 
 ROCKCHIP_MPP_REPO="https://github.com/rockchip-linux/mpp"
 LIBPLACEBO_REPO="https://code.videolan.org/videolan/libplacebo"
@@ -95,6 +98,11 @@ fetch_sources() {
     log "Fetching Rockchip BSP Linux 6.1 (${KERNEL_BRANCH})"
     if [[ ! -d "${SRC_DIR}/kernel-6.1/.git" ]]; then
         git clone --depth 1 -b "${KERNEL_BRANCH}" "${KERNEL_REPO}" "${SRC_DIR}/kernel-6.1"
+    fi
+
+    log "Fetching pyenv"
+    if [[ ! -d "${SRC_DIR}/pyenv/.git" ]]; then
+        git clone --depth 1 "${PYENV_REPO}" "${SRC_DIR}/pyenv"
     fi
 
     log "Fetching Ubuntu arm64 Base rootfs (${UBUNTU_VERSION})"
@@ -240,6 +248,10 @@ run_chroot() {
 
     if (( $# > 0 )); then
         sudo chroot "${rfs}" /usr/bin/env -i \
+            http_proxy="${http_proxy}" \
+            https_proxy="${https_proxy}" \
+            HTTP_PROXY="${http_proxy}" \
+            HTTPS_PROXY="${https_proxy}" \
             HOME=/root \
             TERM="${TERM:-xterm-256color}" \
             PATH=/usr/sbin:/usr/bin:/sbin:/bin \
@@ -247,6 +259,10 @@ run_chroot() {
             /bin/bash "$@"
     else
         sudo chroot "${rfs}" /usr/bin/env -i \
+            http_proxy="${http_proxy}" \
+            https_proxy="${https_proxy}" \
+            HTTP_PROXY="${http_proxy}" \
+            HTTPS_PROXY="${https_proxy}" \
             HOME=/root \
             TERM="${TERM:-xterm-256color}" \
             PATH=/usr/sbin:/usr/bin:/sbin:/bin \
@@ -488,6 +504,76 @@ CHROOT_EOF
     sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_MPP_TARBALL}" -C "${ROOTFS_DIR}" .
 }
 
+build_pyenv_rootfs() {
+    log "Building Ubuntu 26.04 System-Wide pyenv (/opt/pyenv) + Python 3.12 Rootfs"
+    sudo rm -rf "${ROOTFS_DIR}"
+    mkdir -p "${ROOTFS_DIR}"
+    local rootfs_output_dir="${SRC_DIR}/rootfs"
+
+    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_MPP_TARBALL}" ]]; then
+        build_mpp_rootfs
+    fi
+    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_MPP_TARBALL}" -C "${ROOTFS_DIR}"
+
+    sudo cp -r ${SRC_DIR}/pyenv ${ROOTFS_DIR}/opt
+    sudo mkdir -p "${ROOTFS_DIR}"/opt/pyenv/cache
+    sudo cp ${EXT_DIR}/python/Python-3.12.16.tar.xz ${ROOTFS_DIR}/opt/pyenv/cache
+
+    mount_rootfs "${ROOTFS_DIR}"
+
+    run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
+        apt-get update && apt-get upgrade -y
+
+        # Install Python build dependencies required by pyenv
+        apt-get install -y --no-install-recommends \
+            libssl-dev libxml2-dev libxmlsec1-dev liblzma-dev \
+            libreadline-dev libsqlite3-dev libncursesw5-dev tk-dev 
+
+        export PYENV_ROOT="/opt/pyenv"
+
+        export PATH="${PYENV_ROOT}/bin:${PATH}"
+        eval "$(pyenv init -)"
+
+        # Install latest 3.12.x release (or set e.g. PYTHON_VER="3.12.8")
+        PYTHON_VER=3.12.16
+        PYTHON_CONFIGURE_OPTS="--disable-test-modules" pyenv install -s "${PYTHON_VER}"
+        pyenv global "${PYTHON_VER}"
+
+        # Expose pyenv globally for all interactive login shells (root & ubuntu)
+        cat << 'PROFILE_EOF' > /etc/profile.d/pyenv.sh
+export PYENV_ROOT="/opt/pyenv"
+if [ -d "${PYENV_ROOT}/bin" ]; then
+    export PATH="${PYENV_ROOT}/bin:${PATH}"
+    eval "$(pyenv init -)"
+fi
+PROFILE_EOF
+        chmod 0644 /etc/profile.d/pyenv.sh
+
+        # Also source in /etc/bash.bashrc for non-login interactive shells (e.g. Weston terminal)
+        if ! grep -q "PYENV_ROOT" /etc/bash.bashrc; then
+            cat << 'BASHRC_EOF' >> /etc/bash.bashrc
+
+export PYENV_ROOT="/opt/pyenv"
+if [ -d "${PYENV_ROOT}/bin" ]; then
+    export PATH="${PYENV_ROOT}/bin:${PATH}"
+    eval "$(pyenv init -)"
+fi
+BASHRC_EOF
+        fi
+
+        apt-get clean
+        rm -rf /var/lib/apt/lists/*
+        rm -rf /var/cache/
+        rm -rf /opt/pyenv/cache/*
+        mkdir -p /var/cache/apt/archives/partial
+CHROOT_EOF
+
+    umount_rootfs "${ROOTFS_DIR}"
+
+    log "Creating Ubuntu 26.04 pyenv rootfs tarball ..."
+    sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}" .
+}
+
 create_rootfs_image() {
     local image_output_dir="${OUT_DIR}/rootfs"
     mkdir -p "${image_output_dir}"
@@ -512,13 +598,13 @@ build_rootfs_image() {
     log "Building Ubuntu 26.04 Rootfs Image"
     
     local rootfs_output_dir="${SRC_DIR}/rootfs"
-    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_MPP_TARBALL}" ]]; then
-        build_mpp_rootfs
+    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_PYENV_TARBALL}" ]]; then
+        build_pyenv_rootfs
     fi
 
     sudo rm -rf "${ROOTFS_DIR}"
     mkdir -p "${ROOTFS_DIR}"
-    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_MPP_TARBALL}" -C "${ROOTFS_DIR}"
+    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}"
 
     #-------------------------install modules & overlay--------------------------
     sudo cp -vr ${OUT_DIR}/kernel/modules/lib/modules/. ${ROOTFS_DIR}/lib/modules
@@ -625,6 +711,9 @@ rootfs_image)
 ;;
 rootfs_image_file)
     create_rootfs_image
+;;
+pyenv_rootfs)
+    build_pyenv_rootfs
 ;;
 mpp_rootfs)
     build_mpp_rootfs
