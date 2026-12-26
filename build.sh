@@ -503,10 +503,10 @@ build_weston_rootfs() {
     mkdir -p "${ROOTFS_DIR}"
     local rootfs_output_dir="${SRC_DIR}/rootfs"
 
-    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_PYENV_TARBALL}" ]]; then
-        build_pyenv_rootfs
+    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_RKNPU_TARBALL}" ]]; then
+        build_rknpu_rootfs
     fi
-    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}"
+    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_RKNPU_TARBALL}" -C "${ROOTFS_DIR}"
 
     mount_rootfs "${ROOTFS_DIR}"
 
@@ -514,11 +514,11 @@ build_weston_rootfs() {
         apt update && apt upgrade -y
 
         #-------weston-------
-        apt install -y weston glmark2-es2-wayland greetd gtkgreet
+        apt install -y --no-install-recommends weston glmark2-es2-wayland greetd gtkgreet
         #-------audio-------
-        apt install -y alsa-utils pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber pulseaudio-utils
+        apt install -y --no-install-recommends alsa-utils pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber pulseaudio-utils
         #-------video-------
-        apt install -y v4l-utils
+        apt install -y --no-install-recommends v4l-utils
 
         apt clean
         rm -rf /var/lib/apt/lists/*
@@ -578,7 +578,7 @@ build_mpp_rootfs() {
     run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
         apt update && apt upgrade -y
 
-        apt install -y \
+        apt install -y --no-install-recommends \
         wayland-protocols libxkbcommon-dev libwayland-egl-backend-dev \
         libgbm-dev libdisplay-info-dev libegl-dev libgles-dev \
         libasound2-dev libpulse-dev libpipewire-0.3-dev \
@@ -673,13 +673,13 @@ build_rootfs_image() {
     log "Building Ubuntu 26.04 Rootfs Image"
     
     local rootfs_output_dir="${SRC_DIR}/rootfs"
-    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_RKNPU_TARBALL}" ]]; then
-        build_rknpu_rootfs
+    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_MPP_TARBALL}" ]]; then
+        build_mpp_rootfs
     fi
 
     sudo rm -rf "${ROOTFS_DIR}"
     mkdir -p "${ROOTFS_DIR}"
-    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_RKNPU_TARBALL}" -C "${ROOTFS_DIR}"
+    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_MPP_TARBALL}" -C "${ROOTFS_DIR}"
 
     #-------------------------install modules & overlay--------------------------
     sudo cp -vr ${OUT_DIR}/kernel/modules/lib/modules/. ${ROOTFS_DIR}/lib/modules
