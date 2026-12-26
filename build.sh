@@ -411,7 +411,7 @@ build_pyenv_rootfs() {
         # Install Python build dependencies required by pyenv
         apt-get install -y --no-install-recommends \
             libssl-dev libxml2-dev libxmlsec1-dev liblzma-dev \
-            libreadline-dev libsqlite3-dev libncurses-dev tk-dev 
+            libreadline-dev libsqlite3-dev libncurses-dev libffi-dev tk-dev 
 
         export PYENV_ROOT="/opt/pyenv"
 
@@ -482,7 +482,7 @@ build_rknpu_rootfs() {
 
         pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
         pip install --upgrade pip
-        pip install ultralytics rknn-toolkit2 rknn-toolkit-lite2 "opencv-python-headless<5" "numpy==1.26.4"
+        pip install opencv-python-headless rknn-toolkit-lite2
 
         apt-get clean
         rm -rf /var/lib/apt/lists/*
