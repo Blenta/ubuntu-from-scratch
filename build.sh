@@ -14,9 +14,10 @@ UBUNTU_BASE_URL="http://cdimage.ubuntu.com/ubuntu-base/releases/${UBUNTU_VERSION
 UBUNTU_TARBALL="ubuntu-base-${UBUNTU_VERSION}-base-arm64.tar.gz"
 UBUNTU_BASE_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-base.tar.xz"
 UBUNTU_MINI_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-mini.tar.xz"
+UBUNTU_DEV_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-dev.tar.xz"
+UBUNTU_PYENV_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-pyenv.tar.xz"
 UBUNTU_WESTON_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-weston.tar.xz"
 UBUNTU_MPP_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-mpp.tar.xz"
-UBUNTU_PYENV_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-pyenv.tar.xz"
 UBUNTU_RKNPU_TARBALL="ubuntu-${UBUNTU_VERSION}-rootfs-rknpu.tar.xz"
 
 WORK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -343,7 +344,7 @@ build_mini_rootfs() {
     run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
         apt update && apt upgrade -y
 
-        apt install -y systemd sudo openssh-server file parted psmisc fdisk htop git unzip xz-utils usbutils apt-utils curl gpg locales vim bash-completion rfkill wireless-regdb iw net-tools iputils-ping network-manager bluez
+        apt install -y --no-install-recommends systemd sudo openssh-server file parted psmisc fdisk htop git unzip xz-utils usbutils apt-utils curl gpg locales vim bash-completion python3-pip python3-venv rfkill wireless-regdb iw net-tools iputils-ping network-manager bluez
 
         apt clean
         rm -rf /var/lib/apt/lists/*
@@ -357,8 +358,8 @@ CHROOT_EOF
     sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_MINI_TARBALL}" -C "${ROOTFS_DIR}" .
 }
 
-build_weston_rootfs() {
-    log "Building Ubuntu 26.04 weston Rootfs"
+build_dev_rootfs() {
+    log "Building Ubuntu 26.04 Development Rootfs"
     sudo rm -rf "${ROOTFS_DIR}"
     mkdir -p "${ROOTFS_DIR}"
     local rootfs_output_dir="${SRC_DIR}/rootfs"
@@ -367,6 +368,145 @@ build_weston_rootfs() {
         build_mini_rootfs
     fi
     sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_MINI_TARBALL}" -C "${ROOTFS_DIR}"
+
+    mount_rootfs "${ROOTFS_DIR}"
+
+    run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
+        apt update && apt upgrade -y
+
+        apt install -y --no-install-recommends build-essential cmake pkg-config meson
+
+        apt clean
+        rm -rf /var/lib/apt/lists/*
+        rm -rf /var/cache/
+        mkdir -p /var/cache/apt/archives/partial
+CHROOT_EOF
+
+    umount_rootfs "${ROOTFS_DIR}"
+
+    log "Creating Ubuntu 26.04 Development rootfs tarball ..."
+    sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_DEV_TARBALL}" -C "${ROOTFS_DIR}" .
+}
+
+build_pyenv_rootfs() {
+    log "Building Ubuntu 26.04 System-Wide pyenv (/opt/pyenv) + Python 3.12 Rootfs"
+    sudo rm -rf "${ROOTFS_DIR}"
+    mkdir -p "${ROOTFS_DIR}"
+    local rootfs_output_dir="${SRC_DIR}/rootfs"
+
+    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_DEV_TARBALL}" ]]; then
+        build_dev_rootfs
+    fi
+    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_DEV_TARBALL}" -C "${ROOTFS_DIR}"
+
+    sudo cp -r ${SRC_DIR}/pyenv ${ROOTFS_DIR}/opt
+    sudo mkdir -p "${ROOTFS_DIR}"/opt/pyenv/cache
+    sudo cp ${EXT_DIR}/python/Python-3.12.16.tar.xz ${ROOTFS_DIR}/opt/pyenv/cache
+
+    mount_rootfs "${ROOTFS_DIR}"
+
+    run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
+        apt-get update && apt-get upgrade -y
+
+        # Install Python build dependencies required by pyenv
+        apt-get install -y --no-install-recommends \
+            libssl-dev libxml2-dev libxmlsec1-dev liblzma-dev \
+            libreadline-dev libsqlite3-dev libncurses-dev tk-dev 
+
+        export PYENV_ROOT="/opt/pyenv"
+
+        export PATH="${PYENV_ROOT}/bin:${PATH}"
+        eval "$(pyenv init -)"
+
+        # Install latest 3.12.x release (or set e.g. PYTHON_VER="3.12.8")
+        PYTHON_VER=3.12.16
+        PYTHON_CONFIGURE_OPTS="--disable-test-modules" pyenv install -s "${PYTHON_VER}"
+        pyenv global "${PYTHON_VER}"
+
+        # Expose pyenv globally for all interactive login shells (root & ubuntu)
+        cat << 'PROFILE_EOF' > /etc/profile.d/pyenv.sh
+export PYENV_ROOT="/opt/pyenv"
+if [ -d "${PYENV_ROOT}/bin" ]; then
+    export PATH="${PYENV_ROOT}/bin:${PATH}"
+    eval "$(pyenv init - --no-rehash)"
+fi
+PROFILE_EOF
+        chmod 0644 /etc/profile.d/pyenv.sh
+
+        # Also source in /etc/bash.bashrc for non-login interactive shells (e.g. Weston terminal)
+        if ! grep -q "PYENV_ROOT" /etc/bash.bashrc; then
+            cat << 'BASHRC_EOF' >> /etc/bash.bashrc
+
+export PYENV_ROOT="/opt/pyenv"
+if [ -d "${PYENV_ROOT}/bin" ]; then
+    export PATH="${PYENV_ROOT}/bin:${PATH}"
+    eval "$(pyenv init - --no-rehash)"
+fi
+BASHRC_EOF
+        fi
+
+        apt-get clean
+        rm -rf /var/lib/apt/lists/*
+        rm -rf /var/cache/
+        rm -rf /opt/pyenv/cache/*
+        mkdir -p /var/cache/apt/archives/partial
+CHROOT_EOF
+
+    umount_rootfs "${ROOTFS_DIR}"
+
+    log "Creating Ubuntu 26.04 pyenv rootfs tarball ..."
+    sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}" .
+}
+
+build_rknpu_rootfs() {
+    log "Building Ubuntu 26.04 RKNPU Rootfs"
+    sudo rm -rf "${ROOTFS_DIR}"
+    mkdir -p "${ROOTFS_DIR}"
+    local rootfs_output_dir="${SRC_DIR}/rootfs"
+
+    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_PYENV_TARBALL}" ]]; then
+        build_pyenv_rootfs
+    fi
+    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}"
+
+    sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/librknn_api/aarch64/*.so ${ROOTFS_DIR}/usr/lib/
+    sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/librknn_api/include/* ${ROOTFS_DIR}/usr/include/
+    sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/rknn_server/aarch64/usr/bin/* ${ROOTFS_DIR}/usr/bin/
+    sudo cp -r ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/examples ${ROOTFS_DIR}/root/
+    sudo cp -r ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknn-toolkit-lite2/examples ${ROOTFS_DIR}/root/
+
+    mount_rootfs "${ROOTFS_DIR}"
+
+    run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
+        apt-get update && apt-get upgrade -y
+
+        pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+        pip install --upgrade pip
+        pip install ultralytics rknn-toolkit2 rknn-toolkit-lite2 "opencv-python-headless<5" "numpy==1.26.4"
+
+        apt-get clean
+        rm -rf /var/lib/apt/lists/*
+        rm -rf /var/cache/
+        rm -rf /root/.cache/
+        mkdir -p /var/cache/apt/archives/partial
+CHROOT_EOF
+
+    umount_rootfs "${ROOTFS_DIR}"
+
+    log "Creating Ubuntu 26.04 RKNPU rootfs tarball ..."
+    sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_RKNPU_TARBALL}" -C "${ROOTFS_DIR}" .
+}
+
+build_weston_rootfs() {
+    log "Building Ubuntu 26.04 weston Rootfs"
+    sudo rm -rf "${ROOTFS_DIR}"
+    mkdir -p "${ROOTFS_DIR}"
+    local rootfs_output_dir="${SRC_DIR}/rootfs"
+
+    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_PYENV_TARBALL}" ]]; then
+        build_pyenv_rootfs
+    fi
+    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}"
 
     mount_rootfs "${ROOTFS_DIR}"
 
@@ -438,7 +578,6 @@ build_mpp_rootfs() {
     run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
         apt update && apt upgrade -y
 
-        apt install -y cmake pkg-config meson
         apt install -y \
         wayland-protocols libxkbcommon-dev libwayland-egl-backend-dev \
         libgbm-dev libdisplay-info-dev libegl-dev libgles-dev \
@@ -508,116 +647,6 @@ CHROOT_EOF
 
     log "Creating Ubuntu 26.04 mpp rootfs tarball ..."
     sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_MPP_TARBALL}" -C "${ROOTFS_DIR}" .
-}
-
-build_pyenv_rootfs() {
-    log "Building Ubuntu 26.04 System-Wide pyenv (/opt/pyenv) + Python 3.12 Rootfs"
-    sudo rm -rf "${ROOTFS_DIR}"
-    mkdir -p "${ROOTFS_DIR}"
-    local rootfs_output_dir="${SRC_DIR}/rootfs"
-
-    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_MPP_TARBALL}" ]]; then
-        build_mpp_rootfs
-    fi
-    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_MPP_TARBALL}" -C "${ROOTFS_DIR}"
-
-    sudo cp -r ${SRC_DIR}/pyenv ${ROOTFS_DIR}/opt
-    sudo mkdir -p "${ROOTFS_DIR}"/opt/pyenv/cache
-    sudo cp ${EXT_DIR}/python/Python-3.12.16.tar.xz ${ROOTFS_DIR}/opt/pyenv/cache
-
-    mount_rootfs "${ROOTFS_DIR}"
-
-    run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
-        apt-get update && apt-get upgrade -y
-
-        # Install Python build dependencies required by pyenv
-        apt-get install -y --no-install-recommends \
-            libssl-dev libxml2-dev libxmlsec1-dev liblzma-dev \
-            libreadline-dev libsqlite3-dev libncursesw5-dev tk-dev 
-
-        export PYENV_ROOT="/opt/pyenv"
-
-        export PATH="${PYENV_ROOT}/bin:${PATH}"
-        eval "$(pyenv init -)"
-
-        # Install latest 3.12.x release (or set e.g. PYTHON_VER="3.12.8")
-        PYTHON_VER=3.12.16
-        PYTHON_CONFIGURE_OPTS="--disable-test-modules" pyenv install -s "${PYTHON_VER}"
-        pyenv global "${PYTHON_VER}"
-
-        # Expose pyenv globally for all interactive login shells (root & ubuntu)
-        cat << 'PROFILE_EOF' > /etc/profile.d/pyenv.sh
-export PYENV_ROOT="/opt/pyenv"
-if [ -d "${PYENV_ROOT}/bin" ]; then
-    export PATH="${PYENV_ROOT}/bin:${PATH}"
-    eval "$(pyenv init - --no-rehash)"
-fi
-PROFILE_EOF
-        chmod 0644 /etc/profile.d/pyenv.sh
-
-        # Also source in /etc/bash.bashrc for non-login interactive shells (e.g. Weston terminal)
-        if ! grep -q "PYENV_ROOT" /etc/bash.bashrc; then
-            cat << 'BASHRC_EOF' >> /etc/bash.bashrc
-
-export PYENV_ROOT="/opt/pyenv"
-if [ -d "${PYENV_ROOT}/bin" ]; then
-    export PATH="${PYENV_ROOT}/bin:${PATH}"
-    eval "$(pyenv init - --no-rehash)"
-fi
-BASHRC_EOF
-        fi
-
-        apt-get clean
-        rm -rf /var/lib/apt/lists/*
-        rm -rf /var/cache/
-        rm -rf /opt/pyenv/cache/*
-        mkdir -p /var/cache/apt/archives/partial
-CHROOT_EOF
-
-    umount_rootfs "${ROOTFS_DIR}"
-
-    log "Creating Ubuntu 26.04 pyenv rootfs tarball ..."
-    sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}" .
-}
-
-build_rknpu_rootfs() {
-    log "Building Ubuntu 26.04 RKNPU Rootfs"
-    sudo rm -rf "${ROOTFS_DIR}"
-    mkdir -p "${ROOTFS_DIR}"
-    local rootfs_output_dir="${SRC_DIR}/rootfs"
-
-    if [[ ! -f "${rootfs_output_dir}/${UBUNTU_PYENV_TARBALL}" ]]; then
-        build_pyenv_rootfs
-    fi
-    sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}"
-
-    sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/librknn_api/aarch64/*.so ${ROOTFS_DIR}/usr/lib/
-    sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/librknn_api/include/* ${ROOTFS_DIR}/usr/include/
-    sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/rknn_server/aarch64/usr/bin/* ${ROOTFS_DIR}/usr/bin/
-    sudo cp -r ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/examples ${ROOTFS_DIR}/root/
-    sudo cp -r ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknn-toolkit-lite2/* ${ROOTFS_DIR}/root/
-
-    mount_rootfs "${ROOTFS_DIR}"
-
-    run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
-        apt-get update && apt-get upgrade -y
-
-        pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
-        pip install --upgrade pip
-        pip install numpy opencv-python-headless
-        pip install /root/packages/*.whl
-
-        apt-get clean
-        rm -rf /var/lib/apt/lists/*
-        rm -rf /root/*.whl
-        rm -rf /var/cache/
-        mkdir -p /var/cache/apt/archives/partial
-CHROOT_EOF
-
-    umount_rootfs "${ROOTFS_DIR}"
-
-    log "Creating Ubuntu 26.04 RKNPU rootfs tarball ..."
-    sudo tar -cJpf "${rootfs_output_dir}/${UBUNTU_RKNPU_TARBALL}" -C "${ROOTFS_DIR}" .
 }
 
 create_rootfs_image() {
@@ -759,17 +788,20 @@ rootfs_image)
 rootfs_image_file)
     create_rootfs_image
 ;;
+mpp_rootfs)
+    build_mpp_rootfs
+;;
+weston_rootfs)
+    build_weston_rootfs
+;;
 rknpu_rootfs)
     build_rknpu_rootfs
 ;;
 pyenv_rootfs)
     build_pyenv_rootfs
 ;;
-mpp_rootfs)
-    build_mpp_rootfs
-;;
-weston_rootfs)
-    build_weston_rootfs
+dev_rootfs)
+    build_dev_rootfs
 ;;
 mini_rootfs)
     build_mini_rootfs
