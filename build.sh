@@ -344,7 +344,7 @@ build_mini_rootfs() {
     run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
         apt update && apt upgrade -y
 
-        apt install -y --no-install-recommends systemd sudo openssh-server file parted psmisc fdisk htop git unzip xz-utils usbutils apt-utils curl gpg locales vim bash-completion python3-pip python3-venv rfkill wireless-regdb iw net-tools iputils-ping network-manager bluez
+        apt install -y --no-install-recommends systemd sudo openssh-server file parted psmisc fdisk htop git unzip xz-utils usbutils apt-utils curl gpg locales vim bash-completion python3-pip python3-venv rfkill wireless-regdb iw net-tools iputils-ping network-manager systemd-resolved bluez
 
         apt clean
         rm -rf /var/lib/apt/lists/*
