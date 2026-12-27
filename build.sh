@@ -650,6 +650,7 @@ CHROOT_EOF
 }
 
 create_rootfs_image() {
+    log "Creating rootfs image: ${ROOTFS_IMG_FILE}"
     local image_output_dir="${OUT_DIR}/rootfs"
     mkdir -p "${image_output_dir}"
 
