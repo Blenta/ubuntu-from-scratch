@@ -286,7 +286,7 @@ umount_rootfs() {
     local rfs="${1:-${ROOTFS_DIR}}"
 
     for d in run sys proc dev/pts dev; do
-        if mountpoint -q "${rfs}/${d}"; then
+        if mountpoint "${rfs}/${d}"; then
             sudo umount -lf "${rfs}/${d}"
         fi
     done
@@ -582,7 +582,7 @@ build_mpp_rootfs() {
         libasound2-dev libpulse-dev libpipewire-0.3-dev \
         libluajit-5.1-dev libmujs-dev \
         liblcms2-dev libzimg-dev libuchardet-dev libjpeg-dev \
-        libxext-dev libxrandr-dev libxfixes-dev libxpresent-dev libxss-dev libass-dev libdrm-dev libwayland-dev 
+        libxrandr-dev libxfixes-dev libxpresent-dev libass-dev libdrm-dev libwayland-dev 
 
         cd /mpp
         #---------------------------librga--------------------------
