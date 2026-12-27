@@ -344,7 +344,7 @@ build_mini_rootfs() {
     run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
         apt update && apt upgrade -y
 
-        apt install -y --no-install-recommends systemd sudo openssh-server file parted psmisc fdisk htop git unzip xz-utils usbutils apt-utils curl gpg locales vim bash-completion python3-pip python3-venv rfkill wireless-regdb iw net-tools iputils-ping network-manager systemd-resolved bluez
+        apt install -y --no-install-recommends systemd sudo openssh-server file parted psmisc fdisk htop git unzip xz-utils usbutils apt-utils curl gpg locales vim bash-completion python3-pip python3-venv rfkill bluez wireless-regdb iw net-tools iputils-ping network-manager systemd-resolved systemd-timesyncd
 
         apt clean
         rm -rf /var/lib/apt/lists/*
@@ -515,10 +515,8 @@ build_weston_rootfs() {
 
         #-------weston-------
         apt install -y --no-install-recommends weston glmark2-es2-wayland greetd gtkgreet
-        #-------audio-------
-        apt install -y --no-install-recommends alsa-utils pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber pulseaudio-utils
-        #-------video-------
-        apt install -y --no-install-recommends v4l-utils
+        #-------multimedia-------
+        apt install -y --no-install-recommends alsa-utils pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber pulseaudio-utils v4l-utils imv
 
         apt clean
         rm -rf /var/lib/apt/lists/*
