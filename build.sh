@@ -607,7 +607,7 @@ build_mpp_rootfs() {
         #---------------------------ffmpeg--------------------------
         cd /mpp/ffmpeg-rockchip/
         ./configure --prefix=/usr/local --enable-gpl --enable-version3 --enable-libdrm \
-        --enable-rkmpp --enable-rkrga --enable-shared
+        --enable-rkmpp --enable-rkrga --enable-shared --enable-openssl
         make -j4
         make install
         ldconfig
