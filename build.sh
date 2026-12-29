@@ -515,9 +515,11 @@ build_weston_rootfs() {
 
         #-------weston-------
         apt install -y --no-install-recommends weston glmark2-es2-wayland greetd gtkgreet
+        #-------explorer-------
+        apt install -y --no-install-recommends pcmanfm gvfs gvfs-backends at-spi2-core epiphany-browser
         #-------multimedia-------
         apt install -y --no-install-recommends alsa-utils pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber pulseaudio-utils v4l-utils imv
-
+        
         apt clean
         rm -rf /var/lib/apt/lists/*
         rm -rf /var/cache/
