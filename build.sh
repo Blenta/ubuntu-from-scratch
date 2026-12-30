@@ -469,7 +469,9 @@ build_rknpu_rootfs() {
     fi
     sudo tar -xpf "${SRC_DIR}/rootfs/${UBUNTU_PYENV_TARBALL}" -C "${ROOTFS_DIR}"
 
+    sudo mkdir -p ${ROOTFS_DIR}/oem/usr/lib
     sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/librknn_api/aarch64/*.so ${ROOTFS_DIR}/usr/lib/
+    sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/librknn_api/aarch64/*.so ${ROOTFS_DIR}/oem/usr/lib/
     sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/librknn_api/include/* ${ROOTFS_DIR}/usr/include/
     sudo cp ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/rknn_server/aarch64/usr/bin/* ${ROOTFS_DIR}/usr/bin/
     sudo cp -r ${EXT_DIR}/rknn-toolkit2/${RKNN_BRANCH}/rknpu2/runtime/Linux/examples ${ROOTFS_DIR}/root/
