@@ -482,7 +482,7 @@ build_rknpu_rootfs() {
 
         pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
         pip install --upgrade pip
-        pip install opencv-python-headless rknn-toolkit-lite2
+        pip install opencv-python-headless rknn-toolkit-lite2 onnxruntime pyyaml
 
         apt-get clean
         rm -rf /var/lib/apt/lists/*
