@@ -50,12 +50,14 @@ KERNEL_BRANCH="develop-6.1"
 RKNN_REPO="https://github.com/airockchip/rknn-toolkit2"
 RKNN_BRANCH="v2.5.0"
 PYENV_REPO="https://github.com/pyenv/pyenv"
+PYTHON_TARBALL="Python-3.12.16.tar.xz"
 
 ROCKCHIP_MPP_REPO="https://github.com/rockchip-linux/mpp"
 LIBPLACEBO_REPO="https://code.videolan.org/videolan/libplacebo"
 FFMPEG_ROCKCHIP_REPO="https://github.com/nyanmisaka/ffmpeg-rockchip"
 MPV_REPO="https://github.com/mpv-player/mpv"
 LIBRGA_TARBALL="librga/librga_1.10.6_[3].tar.gz"
+MEDIAMTX_DEB="mediamtx_v1.23.0_linux_arm64.deb"
 
 export ARCH=arm64
 export CROSS_COMPILE=aarch64-none-linux-gnu-
@@ -346,6 +348,19 @@ build_mini_rootfs() {
 
         apt install -y --no-install-recommends systemd sudo openssh-server file parted psmisc fdisk htop git unzip xz-utils usbutils apt-utils curl gpg locales vim bash-completion python3-pip python3-venv rfkill bluez wireless-regdb iw net-tools iputils-ping network-manager systemd-resolved systemd-timesyncd
 
+        id -u ubuntu >/dev/null 2>&1 || adduser --disabled-password --gecos "" ubuntu
+        echo "ubuntu:ubuntu" | chpasswd
+        echo "root:root" | chpasswd
+
+        locale-gen en_US.UTF-8
+        update-locale LANG=en_US.UTF-8
+
+        ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+
+        sed -i 's/^#AutoEnable=true/AutoEnable=true/' /etc/bluetooth/main.conf
+
+        systemctl enable serial-getty@ttyFIQ0.service systemd-networkd
+        
         apt clean
         rm -rf /var/lib/apt/lists/*
         rm -rf /var/cache/
@@ -401,15 +416,15 @@ build_pyenv_rootfs() {
 
     sudo cp -r ${SRC_DIR}/pyenv ${ROOTFS_DIR}/opt
     sudo mkdir -p "${ROOTFS_DIR}"/opt/pyenv/cache
-    sudo cp ${EXT_DIR}/python/Python-3.12.16.tar.xz ${ROOTFS_DIR}/opt/pyenv/cache
+    sudo cp ${EXT_DIR}/python/${PYTHON_TARBALL} ${ROOTFS_DIR}/opt/pyenv/cache
 
     mount_rootfs "${ROOTFS_DIR}"
 
     run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
-        apt-get update && apt-get upgrade -y
+        apt update && apt upgrade -y
 
         # Install Python build dependencies required by pyenv
-        apt-get install -y --no-install-recommends \
+        apt install -y --no-install-recommends \
             libssl-dev libxml2-dev libxmlsec1-dev liblzma-dev \
             libreadline-dev libsqlite3-dev libncurses-dev libffi-dev tk-dev 
 
@@ -445,7 +460,7 @@ fi
 BASHRC_EOF
         fi
 
-        apt-get clean
+        apt clean
         rm -rf /var/lib/apt/lists/*
         rm -rf /var/cache/
         rm -rf /opt/pyenv/cache/*
@@ -480,13 +495,13 @@ build_rknpu_rootfs() {
     mount_rootfs "${ROOTFS_DIR}"
 
     run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
-        apt-get update && apt-get upgrade -y
+        apt update && apt upgrade -y
 
         pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
         pip install --upgrade pip
         pip install opencv-python-headless rknn-toolkit-lite2 onnxruntime pyyaml
 
-        apt-get clean
+        apt clean
         rm -rf /var/lib/apt/lists/*
         rm -rf /var/cache/
         rm -rf /root/.cache/
@@ -521,7 +536,11 @@ build_weston_rootfs() {
         apt install -y --no-install-recommends pcmanfm gvfs gvfs-backends at-spi2-core epiphany-browser
         #-------multimedia-------
         apt install -y --no-install-recommends alsa-utils pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber pulseaudio-utils v4l-utils imv
-        
+
+        usermod -aG video,render,input _greetd
+
+        systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
+
         apt clean
         rm -rf /var/lib/apt/lists/*
         rm -rf /var/cache/
@@ -573,6 +592,7 @@ build_mpp_rootfs() {
 
     fetch_sources_for_build_mpp
     sudo cp -r "${SRC_DIR}/mpp" "${ROOTFS_DIR}"
+    sudo cp "${EXT_DIR}/mediamtx/${MEDIAMTX_DEB}" "${ROOTFS_DIR}/mpp"
     sudo tar -xf "${EXT_DIR}/${LIBRGA_TARBALL}" -C "${ROOTFS_DIR}/mpp"
 
     mount_rootfs "${ROOTFS_DIR}"
@@ -587,7 +607,7 @@ build_mpp_rootfs() {
         libluajit-5.1-dev libmujs-dev \
         liblcms2-dev libzimg-dev libuchardet-dev libjpeg-dev \
         libxrandr-dev libxfixes-dev libxpresent-dev libass-dev libdrm-dev libwayland-dev 
-
+        
         cd /mpp
         #---------------------------librga--------------------------
         meson setup librga librga/build --prefix=/usr --libdir=lib/aarch64-linux-gnu
@@ -636,10 +656,17 @@ build_mpp_rootfs() {
         ninja -C build install
         ldconfig
 
-        rm -rf /mpp
         #--------------------------------------------------------
+        apt install -y /mpp/*.deb
+        sudo sed -i 's/^authInternalUsers: \[\]/authInternalUsers:\n  - user: any\n    pass:\n    ips: []\n    permissions:\n      - action: publish\n      - action: read\n      - action: playback/' /etc/mediamtx/mediamtx.yml
+
+        usermod -aG sudo,dialout,video,audio,plugdev ubuntu
+
+        echo "MESA_LOG_FILE=/dev/null" >> /etc/environment
+        echo 'mpp_log_level=1' >> /etc/environment
 
         apt clean
+        rm -rf /mpp
         rm -rf /var/lib/apt/lists/*
         rm -rf /var/cache/
         mkdir -p /var/cache/apt/archives/partial
@@ -691,23 +718,7 @@ build_rootfs_image() {
     mount_rootfs "${ROOTFS_DIR}"
     run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
     #---------------------------------configure---------------------------------
-    id -u ubuntu >/dev/null 2>&1 || adduser --disabled-password --gecos "" ubuntu
-    echo "ubuntu:ubuntu" | chpasswd
-    echo "root:root" | chpasswd
-    usermod -aG sudo,dialout,video,audio,plugdev ubuntu
-    usermod -aG video,render,input _greetd
-
-    locale-gen en_US.UTF-8
-    update-locale LANG=en_US.UTF-8
-    ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
     ln -svf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
-    sed -i 's/^#AutoEnable=true/AutoEnable=true/' /etc/bluetooth/main.conf
-
-    echo "MESA_LOG_FILE=/dev/null" >> /etc/environment
-    echo 'mpp_log_level=1' >> /etc/environment
-
-    systemctl enable systemd-networkd systemd-resolved serial-getty@ttyFIQ0.service greetd.service
-    systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
 
     rm -rvf /var/cache/
     mkdir -pv /var/cache/apt/archives/partial
