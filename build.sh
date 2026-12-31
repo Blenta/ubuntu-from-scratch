@@ -540,8 +540,6 @@ build_weston_rootfs() {
         usermod -aG video,render,input _greetd
 
         systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
-
-        echo 'WEBKIT_DISABLE_DMABUF_RENDERER=1' >> /etc/environment
         
         apt clean
         rm -rf /var/lib/apt/lists/*
