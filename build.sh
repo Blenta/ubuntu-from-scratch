@@ -720,8 +720,6 @@ build_rootfs_image() {
     #---------------------------------configure---------------------------------
     ln -svf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 
-    rm -rvf /var/cache/
-    mkdir -pv /var/cache/apt/archives/partial
 
 CHROOT_EOF
 
