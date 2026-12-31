@@ -346,7 +346,9 @@ build_mini_rootfs() {
     run_chroot "${ROOTFS_DIR}" -eux <<'CHROOT_EOF'
         apt update && apt upgrade -y
 
-        apt install -y --no-install-recommends systemd sudo openssh-server file parted psmisc fdisk htop git unzip xz-utils usbutils apt-utils curl gpg locales vim bash-completion python3-pip python3-venv rfkill bluez wireless-regdb iw net-tools iputils-ping network-manager systemd-resolved systemd-timesyncd
+        apt install -y --no-install-recommends systemd sudo openssh-server file parted psmisc fdisk htop git unzip xz-utils usbutils apt-utils curl gpg software-properties-common locales vim bash-completion python3-pip python3-venv rfkill bluez wireless-regdb iw net-tools iputils-ping network-manager systemd-resolved systemd-timesyncd
+
+        add-apt-repository ppa:xtradeb/apps -y
 
         id -u ubuntu >/dev/null 2>&1 || adduser --disabled-password --gecos "" ubuntu
         echo "ubuntu:ubuntu" | chpasswd
@@ -533,7 +535,7 @@ build_weston_rootfs() {
         #-------weston-------
         apt install -y --no-install-recommends weston glmark2-es2-wayland greetd gtkgreet
         #-------explorer-------
-        apt install -y --no-install-recommends pcmanfm gvfs gvfs-backends at-spi2-core epiphany-browser
+        apt install -y --no-install-recommends pcmanfm gvfs gvfs-backends chromium
         #-------multimedia-------
         apt install -y --no-install-recommends alsa-utils pipewire pipewire-audio pipewire-pulse pipewire-alsa wireplumber pulseaudio-utils v4l-utils imv
 
